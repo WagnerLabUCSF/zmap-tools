@@ -78,7 +78,7 @@ Available levels: `"GermLayer"`, `"Tissue"`, `"CellType"`, `"CellTypeFine"`, `"C
 | Module | Purpose | Key functions |
 |---|---|---|
 | `zmap.ref` | Reference data | `load_zmap_h5ad()`, `load_consensus_markers()` |
-| `zmap.predict` | Label transfer | `annotate_with_zmap()`, `predict_labels_kNN()`, `predict_label_tissue_kNN()`, `aggregate_by_cluster()` |
+| `zmap.predict` | Label transfer | `annotate_with_zmap()`, `predict_labels_kNN()`, `aggregate_by_cluster()` |
 | `zmap.dotplot` | Visualization | `gene_view()`, `group_view()`, `group_descendants_vs_markers()` |
 
 ## Workflow details

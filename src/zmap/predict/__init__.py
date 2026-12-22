@@ -14,7 +14,6 @@ completed run without recomputing.
 
 from .predict import (
     preprocess_adata_query,
-    predict_labels_tissue_kNN,
     predict_labels_kNN,
     summarize_knn_run,
     aggregate_by_cluster,
@@ -36,7 +35,6 @@ from .predict import (
 
 __all__ = [
     "preprocess_adata_query",
-    "predict_labels_tissue_kNN",
     "predict_labels_kNN",
     "summarize_knn_run",
     "aggregate_by_cluster",
