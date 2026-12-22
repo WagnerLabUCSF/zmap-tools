@@ -22,11 +22,3 @@ def marker_dir() -> Path:
     if _DRIVE.exists():
         return _DRIVE / "zmap" / "markers"
     return cache_root() / "consensus_markers"
-
-
-def encoder_dir() -> Path:
-    return cache_root() / "encoder_models"
-
-
-def index_dir() -> Path:
-    return cache_root() / "search_indices"

@@ -104,7 +104,7 @@ Available levels: `"GermLayer"`, `"Tissue"`, `"CellType"`, `"CellTypeFine"`, `"C
 
 ## Data access
 
-Local downloads go in `~/.zmap_cache/reference_h5ads/` and `~/.zmap_cache/consensus_markers/`. The encoder looks for models under `encoder_models/` in the same cache. `build_module_faiss()` defaults to `search_indices/` there. Set `ZMAP_HOME` to change the cache root. Colab keeps its Google Drive locations under `/content/drive/MyDrive/zmap/` when available.
+Local downloads go in `~/.zmap_cache/reference_h5ads/` and `~/.zmap_cache/consensus_markers/`. Set `ZMAP_HOME` to change the cache root. Colab keeps its Google Drive locations under `/content/drive/MyDrive/zmap/` when available.
 
 `annotate_with_zmap()` saves results in `./zmap_results/{label_space}/` by default. Use `output_dir` to choose another folder. Repeating a run can overwrite files with matching names.
 
