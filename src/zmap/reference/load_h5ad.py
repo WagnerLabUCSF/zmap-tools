@@ -60,13 +60,9 @@ def _default_h5ad_dir() -> pathlib.Path:
         drive_path.mkdir(parents=True, exist_ok=True)
         return drive_path
 
-    print(
-        "[ZMAP] Google Drive not detected at /content/drive/MyDrive — "
-        "using local cache at <cwd>/zmap/h5ad. "
-        "Mount Drive and re-run to enable persistent caching."
-    )
     fallback = pathlib.Path.cwd() / "zmap" / "h5ad"
     fallback.mkdir(parents=True, exist_ok=True)
+    print(f"[ZMAP] Using local cache at {fallback}")
     return fallback
 
 

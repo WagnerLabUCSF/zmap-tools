@@ -42,13 +42,9 @@ def _default_marker_dir() -> Path:
         default_drive_path.mkdir(parents=True, exist_ok=True)
         return default_drive_path
 
-    print(
-        "[ZMAP] Google Drive not detected at /content/drive/MyDrive — "
-        "using local cache at ~/.cache/zmap_tools. "
-        "Mount Drive and re-run to enable persistent caching."
-    )
     fallback_path = Path(os.path.expanduser("~")) / ".cache" / "zmap_tools"
     fallback_path.mkdir(parents=True, exist_ok=True)
+    print(f"[ZMAP] Using local cache at {fallback_path}")
     return fallback_path
 
 

@@ -30,6 +30,8 @@ classifiers = [
 dependencies = [
   "anndata>=0.12.18,<0.14",
   "scanpy>=1.12.1,<1.13",
+  # Scanpy 1.12.6 ingest omits graph_, which UMAP 0.6 requires for transform.
+  "umap-learn>=0.5.12,<0.6",
 
   "numpy>=2.1,<3",
   "numba>=0.64",

@@ -3564,6 +3564,8 @@ def annotate_with_zmap(
 
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore", FutureWarning)
+                if adata_ref.X is None:  # Skip Scanpy PCA initialization for embedding-only references.
+                    adata_ref.uns.pop("pca", None)
                 sp.tl.ingest(adata_query=adata_query, adata_ref=adata_ref)
 
             # Move ingested coords to X_umap_zmap (non-destructive)
