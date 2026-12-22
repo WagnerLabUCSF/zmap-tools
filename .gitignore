@@ -11,6 +11,9 @@ build/
 # AnnData files
 *.h5ad
 
+# Local workspace — excluded from version control
+/_local/
+
 # Misc
 .DS_Store
 

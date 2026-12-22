@@ -11,6 +11,7 @@ import pandas as pd
 import scipy.sparse as sp
 
 from .knn_backend import knn_search
+from ..paths import encoder_dir, index_dir, reference_dir
 from ..reference import load_zmap_h5ad
 
 # Change it to sys later
@@ -473,7 +474,8 @@ def _compute_time_prediction_from_knn(
     return out
 
 
-def _zmap_home_dir() -> Path:
+def _legacy_home_dir() -> Path:
+    """Read existing installations without writing new files here."""
     env_home = os.environ.get("ZMAP_HOME", "").strip()
     if env_home:
         return Path(env_home).expanduser()
@@ -487,14 +489,15 @@ def _resolve_encoder_model_dir() -> tuple[Path, str]:
     """
     Resolve encoder model directory with priority:
       1) ZMAP_ENCODER_MODEL_DIR
-      2) <zmap_home>/models/... (package default)
+      2) <cache>/encoder_models/... (package default)
       3) legacy absolute path (backward compatibility)
     """
     env_model = os.environ.get("ZMAP_ENCODER_MODEL_DIR", "").strip()
     candidates: list[tuple[Path, str]] = []
     if env_model:
         candidates.append((Path(env_model).expanduser(), "env:ZMAP_ENCODER_MODEL_DIR"))
-    candidates.append((_zmap_home_dir() / DEFAULT_ENCODER_MODEL_SUBDIR, "zmap_home_default"))
+    candidates.append((encoder_dir() / DEFAULT_ENCODER_MODEL_SUBDIR.relative_to("models"), "encoder_cache"))
+    candidates.append((_legacy_home_dir() / DEFAULT_ENCODER_MODEL_SUBDIR, "zmap_home_default"))
     candidates.append((LEGACY_ENCODER_MODEL_DIR, "legacy_local_fallback"))
 
     for model_dir, source in candidates:
@@ -507,7 +510,7 @@ def _resolve_encoder_model_dir() -> tuple[Path, str]:
     raise FileNotFoundError(
         "Could not find encoder model files (config.json + encoder.pt).\n"
         "Set ZMAP_ENCODER_MODEL_DIR, or place model under:\n"
-        f"- {str(_zmap_home_dir() / DEFAULT_ENCODER_MODEL_SUBDIR)}\n"
+        f"- {str(encoder_dir() / DEFAULT_ENCODER_MODEL_SUBDIR.relative_to('models'))}\n"
         "Tried:\n"
         f"{tried}"
     )
@@ -518,7 +521,7 @@ def _resolve_umap_reducer_path(umap_reducer_path: str | None = None) -> tuple[Pa
     Resolve UMAP reducer path with priority:
       1) `umap_reducer_path` argument
       2) `ZMAP_UMAP_REDUCER`
-      3) `<zmap_home>/models/...` package default
+      3) `<cache>/encoder_models/...` package default
       4) legacy absolute path
     """
     candidates: list[tuple[Path, str]] = []
@@ -527,7 +530,8 @@ def _resolve_umap_reducer_path(umap_reducer_path: str | None = None) -> tuple[Pa
     env_path = os.environ.get("ZMAP_UMAP_REDUCER", "").strip()
     if env_path:
         candidates.append((Path(env_path).expanduser(), "env:ZMAP_UMAP_REDUCER"))
-    candidates.append((_zmap_home_dir() / DEFAULT_UMAP_REDUCER_SUBPATH, "zmap_home_default"))
+    candidates.append((encoder_dir() / DEFAULT_UMAP_REDUCER_SUBPATH.relative_to("models"), "encoder_cache"))
+    candidates.append((_legacy_home_dir() / DEFAULT_UMAP_REDUCER_SUBPATH, "zmap_home_default"))
     candidates.append((LEGACY_UMAP_REDUCER_PATH_ALT, "legacy_local_alt_fallback"))
     candidates.append((LEGACY_UMAP_REDUCER_PATH, "legacy_local_fallback"))
 
@@ -539,7 +543,7 @@ def _resolve_umap_reducer_path(umap_reducer_path: str | None = None) -> tuple[Pa
     raise FileNotFoundError(
         "Could not find UMAP reducer joblib.\n"
         "Set `umap_reducer_path`, env `ZMAP_UMAP_REDUCER`, or place it under:\n"
-        f"- {str(_zmap_home_dir() / DEFAULT_UMAP_REDUCER_SUBPATH)}\n"
+        f"- {str(encoder_dir() / DEFAULT_UMAP_REDUCER_SUBPATH.relative_to('models'))}\n"
         "Tried:\n"
         f"{tried}"
     )
@@ -549,9 +553,9 @@ def _resolve_ref_h5ad_path() -> tuple[Path | None, str]:
     """
     Resolve reference h5ad path with priority:
       1) ZMAP_REF_H5AD
-      2) <zmap_home>/h5ads/ZMAP_251209_processed_super_slim.h5ad
-      3) <zmap_home>/h5ads/ZMAP_251209_processed_slim.h5ad
-      4) <zmap_home>/h5ads/ZMAP_251209_processed.h5ad
+      2) <cache>/reference_h5ads/ZMAP_251209_processed_super_slim.h5ad
+      3) <cache>/reference_h5ads/ZMAP_251209_processed_slim.h5ad
+      4) <cache>/reference_h5ads/ZMAP_251209_processed.h5ad
       5) legacy absolute super_slim path
       6) legacy absolute slim path
       7) legacy absolute processed path
@@ -560,18 +564,21 @@ def _resolve_ref_h5ad_path() -> tuple[Path | None, str]:
     candidates: list[tuple[Path, str]] = []
     if env_ref:
         candidates.append((Path(env_ref).expanduser(), "env:ZMAP_REF_H5AD"))
+    candidates.append((reference_dir() / DEFAULT_REF_H5AD_FILENAME, "reference_cache"))
     candidates.append(
-        (_zmap_home_dir() / "h5ads" / DEFAULT_REF_H5AD_FILENAME, "zmap_home_default_slim")
+        (_legacy_home_dir() / "h5ads" / DEFAULT_REF_H5AD_FILENAME, "zmap_home_default_slim")
     )
+    candidates.append((reference_dir() / DEFAULT_REF_H5AD_FILENAME_FALLBACK, "reference_cache"))
     candidates.append(
         (
-            _zmap_home_dir() / "h5ads" / DEFAULT_REF_H5AD_FILENAME_FALLBACK,
+            _legacy_home_dir() / "h5ads" / DEFAULT_REF_H5AD_FILENAME_FALLBACK,
             "zmap_home_fallback_slim",
         )
     )
+    candidates.append((reference_dir() / DEFAULT_REF_H5AD_FILENAME_FALLBACK2, "reference_cache"))
     candidates.append(
         (
-            _zmap_home_dir() / "h5ads" / DEFAULT_REF_H5AD_FILENAME_FALLBACK2,
+            _legacy_home_dir() / "h5ads" / DEFAULT_REF_H5AD_FILENAME_FALLBACK2,
             "zmap_home_fallback_processed",
         )
     )
@@ -612,19 +619,22 @@ def _resolve_expression_ref_h5ad_path(layer_key: str) -> tuple[Path | None, str]
     candidates: list[tuple[Path, str]] = []
     if env_ref:
         candidates.append((Path(env_ref).expanduser(), "env:ZMAP_REF_H5AD"))
+    candidates.append((reference_dir() / DEFAULT_REF_H5AD_FILENAME_FALLBACK2, "reference_cache"))
     candidates.append(
         (
-            _zmap_home_dir() / "h5ads" / DEFAULT_REF_H5AD_FILENAME_FALLBACK2,
+            _legacy_home_dir() / "h5ads" / DEFAULT_REF_H5AD_FILENAME_FALLBACK2,
             "zmap_home_fallback_processed",
         )
     )
     candidates.append((LEGACY_REF_H5AD_PATH_FALLBACK2, "legacy_local_fallback_processed"))
     # Try slim/super as additional fallback in case user has custom builds.
+    candidates.append((reference_dir() / DEFAULT_REF_H5AD_FILENAME_FALLBACK, "reference_cache"))
     candidates.append(
-        (_zmap_home_dir() / "h5ads" / DEFAULT_REF_H5AD_FILENAME_FALLBACK, "zmap_home_fallback_slim")
+        (_legacy_home_dir() / "h5ads" / DEFAULT_REF_H5AD_FILENAME_FALLBACK, "zmap_home_fallback_slim")
     )
     candidates.append((LEGACY_REF_H5AD_PATH_FALLBACK, "legacy_local_fallback_slim"))
-    candidates.append((_zmap_home_dir() / "h5ads" / DEFAULT_REF_H5AD_FILENAME, "zmap_home_default_super_slim"))
+    candidates.append((reference_dir() / DEFAULT_REF_H5AD_FILENAME, "reference_cache"))
+    candidates.append((_legacy_home_dir() / "h5ads" / DEFAULT_REF_H5AD_FILENAME, "zmap_home_default_super_slim"))
     candidates.append((LEGACY_REF_H5AD_PATH, "legacy_local_default_super_slim"))
 
     for ref_path, source in candidates:
@@ -649,7 +659,7 @@ def _resolve_module_markers_csv_path(module_csv: str | None = None) -> tuple[Pat
         candidates.append((Path(env_mod).expanduser(), "env:ZMAP_MODULE_CSV"))
     candidates.append(
         (
-            _zmap_home_dir() / "modules" / DEFAULT_MODULE_MARKERS_CSV_FILENAME,
+            _legacy_home_dir() / "modules" / DEFAULT_MODULE_MARKERS_CSV_FILENAME,
             "zmap_home_default_module_csv",
         )
     )
@@ -682,7 +692,7 @@ def _load_pinned_reference(*, use_cache: bool = True) -> tuple[ad.AnnData, str]:
         ref = ad.read_h5ad(ref_path, backed="r")
         src = f"{src_tag}:{str(ref_path)}:backed=r"
     else:
-        dest_dir = _zmap_home_dir() / "h5ads"
+        dest_dir = reference_dir()
         dest_dir.mkdir(parents=True, exist_ok=True)
         ref = load_zmap_h5ad(
             kind=DEFAULT_REF_KIND_FALLBACK,
@@ -1568,7 +1578,7 @@ def _rerank_with_module_distance(
 
 def build_module_faiss(
     adata_ref: ad.AnnData,
-    out_dir: str,
+    out_dir: str | None = None,
     *,
     ref_latent_key: str = DEFAULT_REF_LATENT_KEY,
     label_col: str = DEFAULT_LABEL_COL,
@@ -1589,6 +1599,7 @@ def build_module_faiss(
     """
     Build and persist a FAISS index on concatenated [embedding, sqrt(lambda)*module] features.
 
+    By default files go in ~/.zmap_cache/search_indices/.
     This is an offline/precompute helper for reference data only.
     """
     if ref_latent_key not in adata_ref.obsm:
@@ -1621,7 +1632,7 @@ def build_module_faiss(
         )
     module_csv_norm = str(module_path.resolve())
 
-    out = Path(out_dir).expanduser().resolve()
+    out = (index_dir() if out_dir is None else Path(out_dir).expanduser()).resolve()
     out.mkdir(parents=True, exist_ok=True)
     index_path = out / "faiss.index"
     meta_path = out / "meta.json"

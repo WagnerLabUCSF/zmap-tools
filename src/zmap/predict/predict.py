@@ -32,6 +32,7 @@ from sklearn.metrics import (
 
 from sklearn.preprocessing import label_binarize
 from .knn_backend import knn_search
+from ..paths import RESULTS_DIR
 
 # ---- IPython display (optional) ----
 try:
@@ -286,7 +287,7 @@ def _predict_pseudo_tissue_knn(
     write_query_tissue_col: bool = True,
     plot_qc: bool = False,
     save_qc: bool = True,
-    output_dir: str = "zmap_predict",
+    output_dir: str = RESULTS_DIR,
 ) -> dict[str, Any]:
     """
     Infer query tissue labels from reference tissues via plain kNN voting.
@@ -731,7 +732,7 @@ def predict_labels_kNN(
     apply_filters: bool = True,
 
     # Output location
-    output_dir: str = "zmap_predict",
+    output_dir: str = RESULTS_DIR,
     # Internal cache guard: keep normal/tissue-aware neighbor caches separated.
     expected_cache_mode: str = "none",
 ):
@@ -1593,7 +1594,7 @@ def predict_labels_tissue_kNN(
     d_thresh: float | None = None,
     min_cells_per_label: int = 15,
     apply_filters: bool = True,
-    output_dir: str = "zmap_predict",
+    output_dir: str = RESULTS_DIR,
 ):
     """
     Tissue-aware variant of step-3 label transfer.
@@ -2077,7 +2078,7 @@ def aggregate_by_cluster(
     label_space: str,
     *,
     save_csv: bool = True,
-    output_dir: str = "zmap_predict",
+    output_dir: str = RESULTS_DIR,
 ) -> pd.DataFrame:
     """
     Aggregate cell-level ZMAP annotations to cluster-level consensus calls.
@@ -2261,7 +2262,7 @@ def build_cell_annotations_table(
     cluster_col: str | None = None,
     time_col: str = "ZMAP_time_id_predicted",
     save_csv: bool = True,
-    output_dir: str = "zmap_predict",
+    output_dir: str = RESULTS_DIR,
 ) -> pd.DataFrame:
     """
     Build a concise per-cell annotation table from a completed ZMAP run.
@@ -2634,7 +2635,7 @@ def plot_embedding_with_ondata_labels(
     show: bool = False,
     save: bool = True,
     return_ax: bool = False,
-    output_dir: str = "zmap_predict",
+    output_dir: str = RESULTS_DIR,
 ):
     """
     Plot a query dataset overlaid on the reference embedding, with on-data labels
@@ -3016,7 +3017,7 @@ def map_query_labels(
     save_plots=True,              # save PNG + PDF
     save_mapping=True,            # save mapping_df to CSV
     file_prefix: str | None = None,  # optional prefix for output filenames; defaults to obs_A
-    output_dir: str = "zmap_predict",
+    output_dir: str = RESULTS_DIR,
 ):
     """
     Compute and visualize the overlap between two label columns in a query AnnData.
@@ -3272,7 +3273,7 @@ def annotate_with_zmap(
     print_summary: bool | None = None,   # deprecated → use verbosity
     show_plots: bool | None = None,      # deprecated → use verbosity
     save_outputs: bool = True,            # save CSVs and PNGs to output_dir
-    output_dir: str = "zmap_predict",     # base directory; files go to output_dir/{label_space}/
+    output_dir: str = RESULTS_DIR,     # base directory; files go to output_dir/{label_space}/
 ) -> ad.AnnData:
     """
     End-to-end ZMAP annotation pipeline: preprocess → embed → transfer labels → plot.
@@ -3507,7 +3508,7 @@ def annotate_with_zmap(
     space = label_space or ref_label_col
 
     # ------------------------------------------------------------------
-    # Output directory: zmap_predict/{label_space}/
+    # Output directory: zmap_results/{label_space}/
     # ------------------------------------------------------------------
     space_dir = os.path.join(output_dir, space)
     if save_outputs:
@@ -4304,7 +4305,7 @@ def plot_qc(
     fig.tight_layout()
 
     if save:
-        space_dir = config.get("output_dir", os.path.join("zmap_predict", label_space))
+        space_dir = config.get("output_dir", os.path.join(RESULTS_DIR, label_space))
         os.makedirs(space_dir, exist_ok=True)
         qc_path = os.path.join(space_dir, f"{labels_base}_qc_summary.png")
         fig.savefig(qc_path, dpi=300, bbox_inches="tight")
@@ -4391,7 +4392,7 @@ def plot_embedding(
 
     color_key = f"{label_space}_predicted"
     time_key = config.get("time_col", "ZMAP_time_id_predicted")
-    space_dir = config.get("output_dir", os.path.join("zmap_predict", label_space))
+    space_dir = config.get("output_dir", os.path.join(RESULTS_DIR, label_space))
 
     return plot_embedding_with_ondata_labels(
         adata_ref_mini,
@@ -4452,7 +4453,7 @@ def plot_time(
     )
 
     if save:
-        space_dir = config.get("output_dir", os.path.join("zmap_predict", label_space))
+        space_dir = config.get("output_dir", os.path.join(RESULTS_DIR, label_space))
         os.makedirs(space_dir, exist_ok=True)
         path = os.path.join(space_dir, f"{label_space}_time_distribution.png")
         fig.savefig(path, dpi=300, bbox_inches="tight")
@@ -4498,7 +4499,7 @@ def plot_overlap_matrix(
         )
 
     obs_A = f"{label_space}_predicted"
-    space_dir = config.get("output_dir", os.path.join("zmap_predict", label_space))
+    space_dir = config.get("output_dir", os.path.join(RESULTS_DIR, label_space))
 
     return map_query_labels(
         adata_query,

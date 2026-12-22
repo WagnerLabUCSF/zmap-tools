@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import re
 import zipfile
 from pathlib import Path
@@ -8,6 +7,8 @@ from typing import Literal, Sequence, Dict, List, Optional, Any
 
 import pandas as pd
 import requests
+
+from ..paths import marker_dir
 
 # ---------------------------------------------------------------------
 # URL registry for your consensus tables
@@ -29,23 +30,9 @@ _MARKER_TABLE_CACHE: Dict[str, pd.DataFrame] = {}
 # ---------------------------------------------------------------------
 
 def _default_marker_dir() -> Path:
-    """
-    Return the local cache directory for zmap_tools marker tables.
-
-    Uses Google Drive when available (/content/drive/MyDrive/zmap/markers),
-    so files persist across Colab sessions. Falls back to ~/.cache/zmap_tools
-    if Drive is not mounted.
-    """
-    default_drive_path = Path("/content/drive/MyDrive/zmap/markers")
-
-    if default_drive_path.parent.parent.exists():  # checks /content/drive/MyDrive
-        default_drive_path.mkdir(parents=True, exist_ok=True)
-        return default_drive_path
-
-    fallback_path = Path(os.path.expanduser("~")) / ".cache" / "zmap_tools"
-    fallback_path.mkdir(parents=True, exist_ok=True)
-    print(f"[ZMAP] Using local cache at {fallback_path}")
-    return fallback_path
+    directory = marker_dir()
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory
 
 
 # ---------------------------------------------------------------------
@@ -224,7 +211,7 @@ def load_consensus_markers(
     Load ZMAP consensus marker genes for a chosen annotation level.
 
     Marker tables are downloaded on first call and cached locally (on Google
-    Drive when mounted, otherwise in ``~/.cache/zmap_tools``). Subsequent
+    Drive when mounted, otherwise in ``~/.zmap_cache/consensus_markers``). Subsequent
     calls within the same session are served from an in-memory cache.
 
     Parameters

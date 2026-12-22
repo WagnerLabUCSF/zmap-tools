@@ -7,6 +7,8 @@ import anndata as ad
 import scanpy as sc
 from tqdm import tqdm
 
+from ..paths import reference_dir
+
 # --------------------------------------------------------------------
 # Registry of known H5ADs (fill in your real URLs & filenames)
 # --------------------------------------------------------------------
@@ -48,22 +50,9 @@ _H5AD_CACHE: dict[tuple[str, str | None, bool], ad.AnnData] = {}
 # --------------------------------------------------------------------
 
 def _default_h5ad_dir() -> pathlib.Path:
-    """
-    Default directory to store / cache H5ADs.
-
-    Uses Google Drive when available (/content/drive/MyDrive/zmap/h5ad),
-    so files persist across Colab sessions. Falls back to <cwd>/zmap/h5ad
-    if Drive is not mounted.
-    """
-    drive_path = pathlib.Path("/content/drive/MyDrive/zmap/h5ad")
-    if drive_path.parent.exists():
-        drive_path.mkdir(parents=True, exist_ok=True)
-        return drive_path
-
-    fallback = pathlib.Path.cwd() / "zmap" / "h5ad"
-    fallback.mkdir(parents=True, exist_ok=True)
-    print(f"[ZMAP] Using local cache at {fallback}")
-    return fallback
+    directory = reference_dir()
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory
 
 
 def _open_url(url: str):
@@ -158,7 +147,7 @@ def download_zmap_h5ad(
     dest_dir : path-like or None, default ``None``
         Directory to store the downloaded file. Defaults to
         ``/content/drive/MyDrive/zmap/h5ad`` when Google Drive is mounted,
-        or ``<cwd>/zmap/h5ad`` otherwise.
+        or ``~/.zmap_cache/reference_h5ads`` otherwise.
     filename : str or None, default ``None``
         Override the filename used when saving to disk. Inferred from the
         registry or URL when not provided.
@@ -307,7 +296,7 @@ def load_zmap_h5ad(
     dest_dir : path-like or None, default ``None``
         Directory where the H5AD file is saved. Defaults to
         ``/content/drive/MyDrive/zmap/h5ad`` when Google Drive is mounted,
-        or ``<cwd>/zmap/h5ad`` otherwise.
+        or ``~/.zmap_cache/reference_h5ads`` otherwise.
     filename : str or None, default ``None``
         Override the filename used when saving to disk. Inferred from the
         registry or URL when not provided.
