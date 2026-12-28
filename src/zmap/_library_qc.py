@@ -322,6 +322,30 @@ def get_sampling_stats(adata, groupby=""):
     return df.describe()
 
 
+def filter_by_whitelist(adata, whitelist_path):
+
+    # Load original published cell barcodes
+    whitelist = pd.read_csv(
+        whitelist_path,
+        header=None,
+        dtype=str
+    )[0].str.strip()
+
+    # Strip any barcode suffixes for matching
+    barcodes = adata.obs_names.str.split("-").str[0]
+
+    # Identify matching cells
+    keep = barcodes.isin(whitelist)
+
+    # Report recovery
+    print(f"Input cells:       {adata.n_obs:,}")
+    print(f"Whitelist cells:   {len(whitelist):,}")
+    print(f"Recovered cells:   {keep.sum():,}")
+    print(f"Whitelist recovery: {keep.sum() / len(whitelist):.2%}")
+
+    return adata[keep].copy()
+
+
 def filter_abundant_barcodes(
     adata,
     filter_cells=False,
