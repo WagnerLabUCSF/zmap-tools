@@ -1,13 +1,13 @@
 """Per-library QC for ZMAP reference construction.
 
-Load unnormalized STARsolo counts. If using CellBender, load the full
-corrected file before QC. Use activate=False for a comparison on original
-counts. Filters annotate the input and return a subset copy only when
+For corrected counts alone, call load_cellbender_h5(["DEW001", "DEW003"]).
+For paired counts, call load_starsolo() followed by load_cellbender().
+Use activate=False for a comparison on original counts. Filters annotate the input and return a subset copy only when
 filter_cells=True, so always capture their return value.
 
 Example with existing CellBender outputs (illustrative thresholds only):
 
-    data = load_starsolo(["2a", "2b"], input_path, load_USA=False)
+    data = load_starsolo(["2a", "2b"], input_path, load_USA=True)
     data = load_cellbender(data, input_path)
     for library_id, adata in data.items():
         adata = filter_abundant_barcodes(adata, True, threshold=2000)
@@ -218,8 +218,61 @@ def run_cellbender(
     return paths
 
 
-def load_cellbender(adata_dict, input_path, *, output_dir="CellBender", activate=True):
+def load_cellbender_h5(library_ids=None, input_path="/content", *, suffix="_corrected.h5"):
+    """Read full CellBender outputs into a dictionary keyed by library ID.
+
+    load_cellbender_h5("DEW001") reads /content/DEW001_corrected.h5.
+    Pass a list to select libraries or omit IDs to load all matching files.
+    Each file must be an extracted H5, not a tar archive. All barcodes are
+    retained in file order, including unanalyzed droplets. For large studies
+    load one library at a time to limit Colab memory use.
+
+    X holds sparse, unnormalized corrected counts. No duplicate count layer
+    is allocated. Save a copy before normalizing if you need the counts later.
+    Original counts, removal statistics and velocity layers require STARsolo.
+    """
+    folder = Path(input_path).expanduser()
+    if not suffix:
+        raise ValueError("Supply a filename suffix, such as '_corrected.h5'.")
+    if library_ids is None:
+        library_ids = sorted(
+            p.name.removesuffix(suffix) for p in folder.iterdir()
+            if p.is_file() and p.name.endswith(suffix)
+        )
+        if not library_ids:
+            raise FileNotFoundError(f"No files ending in {suffix} in {folder}")
+    elif isinstance(library_ids, str):
+        library_ids = [library_ids]
+
+    libraries = {}
+    for lib in library_ids:
+        if not lib or lib in libraries:
+            raise ValueError(f"Empty or duplicate library ID: {lib!r}")
+        file = folder / f"{lib}{suffix}"
+        counts, obs, var = _read_cellbender_h5(file)
+        obs["library_id"] = lib
+        adata = ad.AnnData(X=counts, obs=obs, var=var)
+        adata.var_names_make_unique()
+        adata.uns["qc_counts_source"] = "cellbender"
+        adata.uns["cellbender_file"] = str(file)
+        _refresh_mito_ribo_qc(adata)
+        adata.obs["counts_corrected"] = adata.obs["total_counts"]
+        libraries[lib] = adata
+        n = (adata.obs["cb_cell_probability"] > 0.5).sum()
+        print(f"{lib}: {n:,} CellBender calls among {adata.n_obs:,} loaded barcodes")
+
+    return libraries
+
+
+def load_cellbender(
+    adata_dict, input_path="/content", *, suffix=None, output_dir=None, activate=True
+):
     """Load corrected.h5 for each library without dropping any barcodes.
+
+    By default, look for <lib>_corrected.h5 or <lib>/CellBender/corrected.h5
+    under input_path. Specify suffix="_corrected.h5" for flat files only,
+    or output_dir="CellBender" for nested files only. The STARsolo root
+    may differ from input_path.
 
     Default: save original X in layers["uncorrected"], put a copy of
     layers["cellbender"] in X and refresh QC metrics. With activate=False,
@@ -230,13 +283,34 @@ def load_cellbender(adata_dict, input_path, *, output_dir="CellBender", activate
     Expects library-specific, unprefixed barcode names and var['gene_ids'].
     If a later library fails, earlier libraries remain populated.
     """
+    if suffix is not None and output_dir is not None:
+        raise ValueError("Choose either suffix or output_dir.")
+    if suffix == "":
+        raise ValueError("Supply a nonempty filename suffix.")
+    root = Path(input_path).expanduser()
+    files = {}
+    for lib in adata_dict:
+        candidates = []
+        if output_dir is None:
+            candidates.append(root / f"{lib}{suffix or '_corrected.h5'}")
+        if suffix is None:
+            folder = "CellBender" if output_dir is None else output_dir
+            candidates.append(root / str(lib) / folder / "corrected.h5")
+        matches = [path for path in candidates if path.is_file()]
+        if not matches:
+            raise FileNotFoundError(f"{lib}: checked {', '.join(map(str, candidates))}")
+        if len(matches) > 1:
+            raise ValueError(f"{lib}: both layouts exist. Specify suffix or output_dir.")
+        files[lib] = matches[0]
+
     for lib, a in adata_dict.items():
         if "library_id" in a.obs and _get_library_id(a) != str(lib):
             raise ValueError(f"{lib}: library_id mismatch")
-        file = Path(input_path).expanduser() / lib / output_dir / "corrected.h5"
+        file = files[lib]
         try:
             # Align the full result first. Activation separately changes X.
             _attach_cellbender_counts(a, file)
+            a.uns["cellbender_file"] = str(file)
             if activate:
                 use_cellbender(a)
         except (KeyError, ValueError, OSError) as error:
@@ -784,23 +858,22 @@ def _align_indices(source, target, key):
     return positions
 
 
-def _attach_cellbender_counts(adata, file):
-    if adata.is_view or adata.isbacked or "log1p" in adata.uns or "uncorrected" in adata.layers:
-        raise ValueError("Start with in-memory unnormalized STARsolo X before switching.")
-    if "cellbender" in adata.layers:
-        raise ValueError("CellBender layer already exists. Reload original data to replace it.")
+def _read_cellbender_h5(file):
+    """Read counts and metadata in H5 order for either loading workflow."""
     with h5py.File(file, "r") as f:
         _validate_cellbender_output(f)
         matrix_group = f["matrix"]
         barcodes = pd.Index(matrix_group["barcodes"].asstr()[:])
         gene_ids = pd.Index(matrix_group["features/id"].asstr()[:])
-        rows = _align_indices(barcodes, adata.obs_names, "barcodes")
-        cols = _align_indices(gene_ids, pd.Index(adata.var["gene_ids"]), "gene IDs")
-        if (
-            tuple(matrix_group["shape"][:]) != (len(gene_ids), len(barcodes))
-            or len(gene_ids) != adata.n_vars
-        ):
-            raise ValueError("Expected the same full gene set as STARsolo.")
+        if not barcodes.is_unique or not gene_ids.is_unique:
+            raise ValueError(f"{file}: duplicate barcodes or gene IDs.")
+        if tuple(matrix_group["shape"][:]) != (len(gene_ids), len(barcodes)):
+            raise ValueError(f"{file}: count matrix shape does not match feature and barcode IDs.")
+        features = matrix_group["features"]
+        names = features["name"].asstr()[:] if "name" in features else gene_ids
+        var = pd.DataFrame({"gene_ids": gene_ids.to_numpy()}, index=names)
+        if "feature_type" in features:
+            var["feature_types"] = features["feature_type"].asstr()[:]
         # Read the gene-by-barcode CSC arrays as barcode-by-gene CSR.
         # This changes orientation without transposing a dense matrix.
         corrected = csr_matrix(
@@ -810,11 +883,7 @@ def _attach_cellbender_counts(adata, file):
         ambient = f["global_latents/ambient_expression"][:].ravel()
         if ambient.size != len(gene_ids):
             raise ValueError("Ambient vector does not match gene set.")
-        # Reorder both corrected counts and ambient values to match STARsolo.
-        if rows is not None:
-            corrected = corrected[rows]
-        if cols is not None:
-            corrected, ambient = corrected[:, cols], ambient[cols]
+        var["ambient_expression"] = ambient
         latents = f["droplet_latents"]
         analyzed_indices = latents["barcode_indices_for_latents"][:].ravel()
         if (
@@ -832,17 +901,36 @@ def _attach_cellbender_counts(adata, file):
             # Leave unanalyzed barcodes missing rather than assigning zero.
             per_barcode = np.full(len(barcodes), np.nan)
             per_barcode[analyzed_indices] = values
-            metadata["cb_" + key] = per_barcode if rows is None else per_barcode[rows]
+            metadata["cb_" + key] = per_barcode
+    obs = pd.DataFrame(metadata, index=barcodes)
+    obs["cb_analyzed"] = np.isfinite(obs["cb_cell_probability"])
+    return corrected, obs, var
+
+
+def _attach_cellbender_counts(adata, file):
+    if adata.is_view or adata.isbacked or "log1p" in adata.uns or "uncorrected" in adata.layers:
+        raise ValueError("Start with in-memory unnormalized STARsolo X before switching.")
+    if "cellbender" in adata.layers:
+        raise ValueError("CellBender layer already exists. Reload original data to replace it.")
+    corrected, obs, var = _read_cellbender_h5(file)
+    rows = _align_indices(obs.index, adata.obs_names, "barcodes")
+    cols = _align_indices(pd.Index(var["gene_ids"]), pd.Index(adata.var["gene_ids"]), "gene IDs")
+    if len(var) != adata.n_vars:
+        raise ValueError("Expected the same full gene set as STARsolo.")
+    # Match each axis to STARsolo, including the corresponding metadata.
+    if rows is not None:
+        corrected, obs = corrected[rows], obs.iloc[rows]
+    if cols is not None:
+        corrected, var = corrected[:, cols], var.iloc[cols]
     # Use floating point before subtraction to avoid unsigned underflow.
     original_totals = np.asarray(adata.X.sum(axis=1)).ravel().astype(np.float64)
     corrected_totals = np.asarray(corrected.sum(axis=1)).ravel().astype(np.float64)
     if np.any(corrected_totals > original_totals):
         raise ValueError("Corrected totals exceed original totals. Verify input library and X.")
     adata.layers["cellbender"] = corrected
-    adata.var["ambient_expression"] = ambient
-    for key, per_barcode in metadata.items():
-        adata.obs[key] = per_barcode
-    adata.obs["cb_analyzed"] = np.isfinite(metadata["cb_cell_probability"])
+    adata.var["ambient_expression"] = var["ambient_expression"].to_numpy()
+    for key in obs:
+        adata.obs[key] = obs[key].to_numpy()
     adata.obs["counts_original"] = original_totals
     adata.obs["counts_corrected"] = corrected_totals
     adata.obs["counts_removed"] = original_totals - corrected_totals
